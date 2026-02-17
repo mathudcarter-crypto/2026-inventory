@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 Inventory Scheduler - Home Outlet</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Lucide React icons as inline SVG components
+        const Calendar = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+        );
+
+        const CheckCircle = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+        );
+
+        const Store = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+        );
+
+        function InventoryScheduler() {
+            const [bookings, setBookings] = useState({});
+            const [selectedSlot, setSelectedSlot] = useState(null);
+            const [storeName, setStoreName] = useState('');
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState('');
+
+            const dateSlots = [
+                // Week 1: July 13-17
+                { id: 'july15', date: 'Tuesday, July 15', week: 'July 13-17' },
+                { id: 'july16', date: 'Wednesday, July 16', week: 'July 13-17' },
+                { id: 'july17', date: 'Thursday, July 17', week: 'July 13-17' },
+                // Week 2: July 27-31
+                { id: 'july29', date: 'Tuesday, July 29', week: 'July 27-31' },
+                { id: 'july30', date: 'Wednesday, July 30', week: 'July 27-31' },
+                { id: 'july31', date: 'Thursday, July 31', week: 'July 27-31' },
+                // Week 3: August 10-14
+                { id: 'aug12', date: 'Tuesday, August 12', week: 'August 10-14' },
+                { id: 'aug13', date: 'Wednesday, August 13', week: 'August 10-14' },
+                { id: 'aug14', date: 'Thursday, August 14', week: 'August 10-14' },
+                // Week 4: August 24-28
+                { id: 'aug26', date: 'Tuesday, August 26', week: 'August 24-28' },
+                { id: 'aug27', date: 'Wednesday, August 27', week: 'August 24-28' },
+                { id: 'aug28', date: 'Thursday, August 28', week: 'August 24-28' }
+            ];
+
+            // Load bookings on mount
+            useEffect(() => {
+                loadBookings();
+            }, []);
+
+            const loadBookings = async () => {
+                try {
+                    setLoading(true);
+                    const result = await window.storage.get('inventory-bookings-2026', true);
+                    if (result && result.value) {
+                        setBookings(JSON.parse(result.value));
+                    }
+                } catch (err) {
+                    // Key doesn't exist yet, that's fine
+                    setBookings({});
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleBookSlot = async () => {
+                if (!selectedSlot || !storeName.trim()) {
+                    setError('Please select a date and enter your store name');
+                    return;
+                }
+
+                try {
+                    setError('');
+                    const newBookings = { ...bookings, [selectedSlot]: storeName.trim() };
+                    await window.storage.set('inventory-bookings-2026', JSON.stringify(newBookings), true);
+                    setBookings(newBookings);
+                    setSelectedSlot(null);
+                    setStoreName('');
+                } catch (err) {
+                    setError('Failed to save booking. Please try again.');
+                }
+            };
+
+            const handleCancelBooking = async (slotId) => {
+                // Admin password protection
+                const password = prompt('Enter admin password to cancel this booking:');
+                if (password !== '1620') {
+                    alert('Incorrect password. Only administrators can cancel bookings.');
+                    return;
+                }
+
+                try {
+                    const newBookings = { ...bookings };
+                    delete newBookings[slotId];
+                    await window.storage.set('inventory-bookings-2026', JSON.stringify(newBookings), true);
+                    setBookings(newBookings);
+                } catch (err) {
+                    setError('Failed to cancel booking. Please try again.');
+                }
+            };
+
+            // Group slots by week
+            const weekGroups = dateSlots.reduce((acc, slot) => {
+                if (!acc[slot.week]) {
+                    acc[slot.week] = [];
+                }
+                acc[slot.week].push(slot);
+                return acc;
+            }, {});
+
+            if (loading) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 flex items-center justify-center p-4">
+                        <div className="text-lg text-gray-600">Loading schedules...</div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 p-4 md:p-8">
+                    <div className="max-w-4xl mx-auto">
+                        {/* Header */}
+                        <div className="bg-white rounded-2xl shadow-lg p-6 md:p-8 mb-6">
+                            <div className="flex items-center gap-3 mb-2">
+                                <Calendar className="w-8 h-8 text-indigo-600" />
+                                <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
+                                    2026 Year-End Physical Inventory
+                                </h1>
+                            </div>
+                            <p className="text-gray-600 ml-11">
+                                Select one day (Tuesday-Thursday) for your store's inventory
+                            </p>
+                            <div className="mt-4 bg-amber-50 border-l-4 border-amber-400 p-4 rounded">
+                                <p className="text-sm text-amber-800">
+                                    <strong>Deadline:</strong> Please respond by end of day Friday, February 20th
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Available Dates by Week */}
+                        <div className="space-y-6">
+                            {Object.entries(weekGroups).map(([week, slots]) => (
+                                <div key={week} className="bg-white rounded-xl shadow-md p-6">
+                                    <h3 className="text-lg font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-200">
+                                        Week of {week}
+                                    </h3>
+                                    <div className="space-y-3">
+                                        {slots.map(slot => {
+                                            const isBooked = bookings[slot.id];
+                                            const isSelected = selectedSlot === slot.id;
+
+                                            return (
+                                                <div
+                                                    key={slot.id}
+                                                    className={`rounded-lg border-2 transition-all ${
+                                                        isBooked 
+                                                            ? 'border-gray-200 bg-gray-50' 
+                                                            : isSelected 
+                                                            ? 'border-indigo-600 bg-indigo-50 shadow-md' 
+                                                            : 'border-gray-200 hover:border-indigo-300 hover:bg-blue-50 cursor-pointer'
+                                                    }`}
+                                                    onClick={() => !isBooked && setSelectedSlot(isSelected ? null : slot.id)}
+                                                >
+                                                    <div className="p-4">
+                                                        <div className="flex items-center justify-between">
+                                                            <div className="flex items-center gap-3 flex-1">
+                                                                {isBooked ? (
+                                                                    <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
+                                                                ) : (
+                                                                    <div className={`w-5 h-5 rounded-full border-2 flex-shrink-0 ${
+                                                                        isSelected ? 'border-indigo-600 bg-indigo-600' : 'border-gray-400'
+                                                                    }`}>
+                                                                        {isSelected && (
+                                                                            <div className="w-full h-full flex items-center justify-center">
+                                                                                <div className="w-2 h-2 bg-white rounded-full"></div>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                                <div className="flex-1">
+                                                                    <p className="font-semibold text-gray-900">{slot.date}</p>
+                                                                    {isBooked && (
+                                                                        <div className="flex items-center gap-2 mt-1 text-sm text-gray-700">
+                                                                            <Store className="w-4 h-4" />
+                                                                            <span className="font-medium">{bookings[slot.id]}</span>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            {isBooked ? (
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleCancelBooking(slot.id);
+                                                                    }}
+                                                                    className="text-sm text-red-600 hover:text-red-700 font-medium px-3 py-1 rounded hover:bg-red-50 transition-colors"
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            ) : (
+                                                                <span className="inline-block px-3 py-1 bg-green-100 text-green-700 text-xs font-medium rounded-full">
+                                                                    Available
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Booking Form */}
+                        {selectedSlot && !bookings[selectedSlot] && (
+                            <div className="mt-6 bg-white rounded-xl shadow-lg p-6 md:p-8">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                                    Book {dateSlots.find(s => s.id === selectedSlot)?.date}
+                                </h3>
+                                
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                            Store Location
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={storeName}
+                                            onChange={(e) => setStoreName(e.target.value)}
+                                            placeholder="e.g., Rogers, Conway, Tulsa"
+                                            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-600 focus:border-transparent outline-none text-lg"
+                                            onKeyPress={(e) => e.key === 'Enter' && handleBookSlot()}
+                                        />
+                                    </div>
+
+                                    {error && (
+                                        <div className="bg-red-50 border-l-4 border-red-400 p-4 rounded">
+                                            <p className="text-sm text-red-800">{error}</p>
+                                        </div>
+                                    )}
+
+                                    <div className="flex gap-3">
+                                        <button
+                                            onClick={handleBookSlot}
+                                            className="flex-1 bg-indigo-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-indigo-700 transition-colors shadow-md"
+                                        >
+                                            Confirm Booking
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setSelectedSlot(null);
+                                                setStoreName('');
+                                                setError('');
+                                            }}
+                                            className="px-6 py-3 border border-gray-300 rounded-lg font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Footer */}
+                        <div className="mt-8 text-center text-sm text-gray-600">
+                            <p>Note: There is a week off scheduled between these windows</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Render the app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<InventoryScheduler />);
+    </script>
+</body>
+</html>
