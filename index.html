@@ -3,14 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2026 Inventory Scheduler - Home Outlet</title>
+    <title>2026 Inventory Scheduler - Midwest Margin</title>
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 </head>
 <body>
     <div id="root"></div>
+
+    <script>
+        // Initialize Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyBdhuSf2FBCvT8VkxYr9Tqqy0dEzR3kQE8",
+            authDomain: "midwest-inventory.firebaseapp.com",
+            databaseURL: "https://midwest-inventory-default-rtdb.firebaseio.com",
+            projectId: "midwest-inventory",
+            storageBucket: "midwest-inventory.firebasestorage.app",
+            messagingSenderId: "66191245084",
+            appId: "1:66191245084:web:426b5dec1eb39c1d1f44d9"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+    </script>
 
     <script type="text/babel">
         const { useState, useEffect } = React;
@@ -65,25 +85,19 @@
                 { id: 'aug28', date: 'Thursday, August 28', week: 'August 24-28' }
             ];
 
-            // Load bookings on mount
+            // Load bookings on mount and listen for changes
             useEffect(() => {
-                loadBookings();
-            }, []);
-
-            const loadBookings = async () => {
-                try {
-                    setLoading(true);
-                    const result = await window.storage.get('inventory-bookings-2026', true);
-                    if (result && result.value) {
-                        setBookings(JSON.parse(result.value));
-                    }
-                } catch (err) {
-                    // Key doesn't exist yet, that's fine
-                    setBookings({});
-                } finally {
+                const bookingsRef = database.ref('inventory-bookings-2026');
+                
+                bookingsRef.on('value', (snapshot) => {
+                    const data = snapshot.val();
+                    setBookings(data || {});
                     setLoading(false);
-                }
-            };
+                });
+
+                // Cleanup listener on unmount
+                return () => bookingsRef.off();
+            }, []);
 
             const handleBookSlot = async () => {
                 if (!selectedSlot || !storeName.trim()) {
@@ -94,12 +108,12 @@
                 try {
                     setError('');
                     const newBookings = { ...bookings, [selectedSlot]: storeName.trim() };
-                    await window.storage.set('inventory-bookings-2026', JSON.stringify(newBookings), true);
-                    setBookings(newBookings);
+                    await database.ref('inventory-bookings-2026').set(newBookings);
                     setSelectedSlot(null);
                     setStoreName('');
                 } catch (err) {
                     setError('Failed to save booking. Please try again.');
+                    console.error('Booking error:', err);
                 }
             };
 
@@ -114,10 +128,10 @@
                 try {
                     const newBookings = { ...bookings };
                     delete newBookings[slotId];
-                    await window.storage.set('inventory-bookings-2026', JSON.stringify(newBookings), true);
-                    setBookings(newBookings);
+                    await database.ref('inventory-bookings-2026').set(newBookings);
                 } catch (err) {
                     setError('Failed to cancel booking. Please try again.');
+                    console.error('Cancel error:', err);
                 }
             };
 
